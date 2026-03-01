@@ -1,0 +1,61 @@
+# VaultingMCPFacade – example configuration
+# Copy this file to config.yaml and fill in your values.
+# Point the server at this file via: export VAULTING_MCP_CONFIG=config.yaml
+
+# ── Facade server identity ────────────────────────────────────────────────────
+server_name: "vaulting-mcp-facade"
+server_version: "0.1.0"
+
+# ── Subject (facaded) MCP server ──────────────────────────────────────────────
+# Transport: "stdio" (launch a local process) or "sse" (connect to a remote server)
+subject_mcp:
+  transport: stdio
+  command: python          # executable to launch
+  args:
+    - -m
+    - my_subject_mcp.server   # replace with the actual module / script
+  env: {}                  # optional extra environment variables for the subject process
+
+# SSE example (uncomment and remove the stdio block above to use):
+# subject_mcp:
+#   transport: sse
+#   url: "http://localhost:8080/sse"
+#   headers:
+#     Authorization: "Bearer <token>"
+
+# ── Vault provider ────────────────────────────────────────────────────────────
+vault:
+  provider_type: ibm_cloud_secrets_manager
+  # Base URL of your IBM Cloud Secrets Manager instance.
+  # Find it in the IBM Cloud console under your Secrets Manager instance details.
+  endpoint: "https://<instance-id>.<region>.secrets-manager.appdomain.cloud"
+  # Name of the environment variable that holds your IBM Cloud API key.
+  # The key must have "SecretsReader" (or higher) access to the instance above.
+  api_key_env_var: IBM_CLOUD_API_KEY
+  # IAM token endpoint – only change this for private/test environments.
+  iam_token_url: "https://iam.cloud.ibm.com/identity/token"
+
+# ── Per-tool secret argument declarations ─────────────────────────────────────
+# List every tool whose arguments contain secrets.
+# Arguments NOT listed here are forwarded to the subject MCP unchanged.
+#
+# For each secret argument <arg> the facade exposes two replacement arguments:
+#   <Arg>SecretId   – vault secret UUID / name
+#   <Arg>SecretPath – dot-separated field path inside the secret payload
+#                     e.g. "payload" for arbitrary secrets,
+#                          "credentials.password" for username_password secrets
+tool_secrets:
+  - tool_name: getData
+    secret_args:
+      - original_arg: user
+        description: "Database user credential"
+      - original_arg: password
+        description: "Database password credential"
+
+  # Another example tool:
+  # - tool_name: connectToService
+  #   secret_args:
+  #     - original_arg: api_key
+  #       description: "Service API key"
+
+# Made with Bob
