@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
-from vaulting_mcp_facade.config import IBMCloudSecretsManagerConfig, VaultConfig, VaultProviderType
+from vaulting_mcp_facade.config import (
+    DopplerConfig,
+    HashiCorpVaultConfig,
+    IBMCloudSecretsManagerConfig,
+    VaultConfig,
+    VaultProviderType,
+)
 from vaulting_mcp_facade.vault.base import VaultProvider
 
 
@@ -31,6 +37,18 @@ def create_vault_provider(config: VaultConfig) -> VaultProvider:
         from vaulting_mcp_facade.vault.ibm_cloud import IBMCloudSecretsManagerProvider
 
         return IBMCloudSecretsManagerProvider(config)
+
+    if isinstance(config, DopplerConfig):
+        # Import here to avoid circular imports and to keep optional deps isolated
+        from vaulting_mcp_facade.vault.doppler import DopplerVaultProvider
+
+        return DopplerVaultProvider(config)
+
+    if isinstance(config, HashiCorpVaultConfig):
+        # Import here to avoid circular imports and to keep optional deps isolated
+        from vaulting_mcp_facade.vault.hashicorp_vault import HashiCorpVaultProvider
+
+        return HashiCorpVaultProvider(config)
 
     raise NotImplementedError(
         f"Vault provider type '{getattr(config, 'provider_type', type(config))}' "

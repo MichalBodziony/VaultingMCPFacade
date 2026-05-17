@@ -6,34 +6,50 @@
 server_name: "vaulting-mcp-facade"
 server_version: "0.1.0"
 
-# ── Subject (facaded) MCP server ──────────────────────────────────────────────
-# Transport: "stdio" (launch a local process) or "sse" (connect to a remote server)
+# ── facade MCP server ──────────────────────────────────────────────
+transport: http
+
+# HTTP Server with OAuth 2.1
+http_server:
+  host: "localhost"
+  port: 3000
+  
+  # Keycloak configuration
+  auth_host: "localhost"
+  auth_port: 8080
+  auth_realm: "master"
+  
+  # OAuth client credentials
+  oauth_client_id: "Your client id"
+  oauth_client_secret: "Your client secret"
+  
+  # Required scope
+  mcp_scope: "Your client scope"
+
+  # Transport type
+  transport: "streamable-http"
+
 subject_mcp:
-  transport: stdio
-  command: python          # executable to launch
-  args:
-    - -m
-    - my_subject_mcp.server   # replace with the actual module / script
-  env: {}                  # optional extra environment variables for the subject process
+  transport: sse
+  url: "http://localhost:8001/sse"
+  headers: {}
 
-# SSE example (uncomment and remove the stdio block above to use):
-# subject_mcp:
-#   transport: sse
-#   url: "http://localhost:8080/sse"
-#   headers:
-#     Authorization: "Bearer <token>"
-
-# ── Vault provider ────────────────────────────────────────────────────────────
+#Hashicorp vault configuration
 vault:
-  provider_type: ibm_cloud_secrets_manager
-  # Base URL of your IBM Cloud Secrets Manager instance.
-  # Find it in the IBM Cloud console under your Secrets Manager instance details.
-  endpoint: "https://<instance-id>.<region>.secrets-manager.appdomain.cloud"
-  # Name of the environment variable that holds your IBM Cloud API key.
-  # The key must have "SecretsReader" (or higher) access to the instance above.
-  api_key_env_var: IBM_CLOUD_API_KEY
-  # IAM token endpoint – only change this for private/test environments.
-  iam_token_url: "https://iam.cloud.ibm.com/identity/token"
+  provider_type: hashicorp_vault
+  address: "http://127.0.0.1:8200"
+  token_env_var: VAULT_TOKEN
+  mount_path: "secret"
+  kv_version: "v2"
+  tls_verify: false
+
+#Uncomment this, and comment the hashicorp implementation to use Doppler
+# vault:
+#   provider_type: doppler
+#   project: "ibm"
+#   config: "dev"
+#   service_token_env_var: DOPPLER_TOKEN
+#   api_url: "https://api.doppler.com"
 
 # ── Per-tool secret argument declarations ─────────────────────────────────────
 # List every tool whose arguments contain secrets.
@@ -44,18 +60,12 @@ vault:
 #   <Arg>SecretPath – dot-separated field path inside the secret payload
 #                     e.g. "payload" for arbitrary secrets,
 #                          "credentials.password" for username_password secrets
+# The values below are example testing values.
+
 tool_secrets:
-  - tool_name: getData
+  - tool_name: get_forecast
     secret_args:
-      - original_arg: user
-        description: "Database user credential"
-      - original_arg: password
-        description: "Database password credential"
-
-  # Another example tool:
-  # - tool_name: connectToService
-  #   secret_args:
-  #     - original_arg: api_key
-  #       description: "Service API key"
-
-# Made with Bob
+      - original_arg: latitude
+        description: "Latitude from Vault"
+      - original_arg: longitude
+        description: "Longitude from Vault"

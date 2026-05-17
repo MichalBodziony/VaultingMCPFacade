@@ -89,12 +89,29 @@ subject_mcp:
 #   headers:
 #     Authorization: "Bearer <token>"
 
-# Vault provider
+# Vault provider - IBM Cloud Secrets Manager
 vault:
   provider_type: ibm_cloud_secrets_manager
   endpoint: "https://<instance-id>.<region>.secrets-manager.appdomain.cloud"
-  api_key_env_var: IBM_CLOUD_API_KEY   # env var that holds the IBM Cloud API key
+  api_key_env_var: IBM_CLOUD_API_KEY
   iam_token_url: "https://iam.cloud.ibm.com/identity/token"
+
+# Vault provider - Doppler (alternative)
+# vault:
+#   provider_type: doppler
+#   project: "my-project"
+#   config: "dev"
+#   service_token_env_var: DOPPLER_TOKEN
+#   api_url: "https://api.doppler.com"
+
+# Vault provider - HashiCorp Vault (alternative)
+# vault:
+#   provider_type: hashicorp_vault
+#   address: "https://vault.example.com:8200"
+#   token_env_var: VAULT_TOKEN
+#   mount_path: "secret"
+#   kv_version: "v2"
+#   tls_verify: true
 
 # Per-tool secret argument declarations
 tool_secrets:
@@ -112,9 +129,15 @@ tool_secrets:
 |---|---|---|
 | `VAULTING_MCP_CONFIG` | No | Path to the YAML config file (default: `config.yaml`) |
 | `IBM_CLOUD_API_KEY` | Yes* | IBM Cloud API key for Secrets Manager access |
+| `DOPPLER_TOKEN` | Yes** | Doppler service token for secret access |
+| `VAULT_TOKEN` | Yes*** | HashiCorp Vault authentication token |
 | `VAULTING_MCP_LOG_LEVEL` | No | Log level: `DEBUG`, `INFO`, `WARNING` (default), `ERROR` |
 
 \* Required when using the `ibm_cloud_secrets_manager` vault provider.  The variable name is configurable via `api_key_env_var` in the config.
+
+\*\* Required when using the `doppler` vault provider.  The variable name is configurable via `service_token_env_var` in the config.
+
+\*\*\* Required when using the `hashicorp_vault` vault provider.  The variable name is configurable via `token_env_var` in the config.
 
 ---
 
@@ -162,7 +185,9 @@ Add the facade to your MCP client settings (e.g. `mcp_settings.json`):
 
 ---
 
-## IBM Cloud Secrets Manager – secret path reference
+## Vault Provider Secret Path Reference
+
+### IBM Cloud Secrets Manager
 
 The `secret_path` argument uses dot-notation to navigate the JSON response from
 `GET /api/v2/secrets/{id}`.
@@ -175,44 +200,46 @@ The `secret_path` argument uses dot-notation to navigate the JSON response from
 | `iam_credentials` | `api_key` |
 | `imported_cert` (private key) | `private_key` |
 
+### Doppler
+
+The `secret_path` argument navigates the JSON response from
+`GET /v3/configs/config/secrets/{name}`.
+
+| Field | Typical `secret_path` |
+|---|---|
+| Computed value (with fallbacks applied) | `computed` |
+| Raw value (without fallbacks) | `raw` |
+| Secret name | `name` |
+
+**Example usage:**
+- `secret_id`: `DATABASE_PASSWORD` (the secret name in Doppler)
+- `secret_path`: `computed` (to get the computed value)
+
+### HashiCorp Vault
+
+The `secret_path` argument navigates the secret data returned from the KV secrets engine.
+
+**For KV v2** (`GET /v1/{mount}/data/{path}`):
+- Secret data is nested under `data.data`
+- Supports versioning and metadata
+
+**For KV v1** (`GET /v1/{mount}/{path}`):
+- Secret data is directly under `data`
+- No versioning support
+
+| Secret structure | Typical `secret_path` |
+|---|---|
+| Simple key-value | `password`, `api_key`, `token` |
+| Nested structure | `credentials.password`, `db.username` |
+
+**Example usage:**
+- `secret_id`: `database/prod` (path to the secret in Vault)
+- `secret_path`: `password` (field name in the secret)
+
+**Configuration notes:**
+- `mount_path`: The mount point of your KV secrets engine (default: `"secret"`)
+- `kv_version`: Use `"v2"` for KV v2 (recommended) or `"v1"` for KV v1
+- `tls_verify`: Set to `false` for development/testing with self-signed certs
+- `namespace`: Required for Vault Enterprise with namespaces
+
 ---
-
-## Adding a new vault provider
-
-1. Create a new module under [`src/vaulting_mcp_facade/vault/`](src/vaulting_mcp_facade/vault/) (e.g. `hashicorp.py`).
-2. Implement the [`VaultProvider`](src/vaulting_mcp_facade/vault/base.py) abstract base class:
-   ```python
-   class HashiCorpVaultProvider(VaultProvider):
-       async def get_secret(self, secret_id: str, secret_path: str) -> SecretValue: ...
-       async def close(self) -> None: ...
-   ```
-3. Add a new config model (subclass of `pydantic.BaseModel`) in [`src/vaulting_mcp_facade/config.py`](src/vaulting_mcp_facade/config.py).
-4. Register the new provider in [`src/vaulting_mcp_facade/vault/factory.py`](src/vaulting_mcp_facade/vault/factory.py).
-
----
-
-## Project structure
-
-```
-VaultingMCPFacade/
-├── config.example.yaml          # Example configuration
-├── pyproject.toml               # Package metadata & dependencies
-└── src/
-    └── vaulting_mcp_facade/
-        ├── __init__.py
-        ├── config.py            # Pydantic configuration schema + YAML loader
-        ├── facade.py            # Core facade logic (schema transform + arg resolution)
-        ├── server.py            # MCP server entry point
-        ├── subject_client.py    # Async client for the subject MCP server
-        └── vault/
-            ├── __init__.py
-            ├── base.py          # VaultProvider ABC + SecretValue + VaultProviderError
-            ├── factory.py       # Provider factory function
-            └── ibm_cloud.py     # IBM Cloud Secrets Manager implementation
-```
-
----
-
-## License
-
-MIT
